@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AURELIA: Gilded Vespers</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene-canvas" aria-label="3D Cathedral Arena"></canvas>
+
+    <!-- Painted Letterbox Bars for Ultimates, Overkills & Boss Intros -->
+    <div id="letterbox-top" class="letterbox"></div>
+    <div id="letterbox-bottom" class="letterbox"></div>
+
+    <!-- Full-screen reactive overlays -->
+    <div id="fx-flash" class="fx-layer" aria-hidden="true"></div>
+    <div id="fx-speedlines" class="fx-layer" aria-hidden="true"></div>
+
+    <!-- World-to-screen floating combat popups & Hybrid QTE Canvas Overlay -->
+    <div id="floating-layer" aria-hidden="true"></div>
+    <div id="qte-layer" class="hidden" aria-live="polite">
+      <div id="qte-anchor" data-qte-type="parry">
+        <div id="qte-feint-tag" class="hidden">HOLD… FEINT!</div>
+        <svg id="qte-svg" viewBox="0 0 240 240" width="240" height="240">
+          <defs>
+            <linearGradient id="goldRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fff4c4" />
+              <stop offset="50%" stop-color="#e8b84b" />
+              <stop offset="100%" stop-color="#b85d19" />
+            </linearGradient>
+            <linearGradient id="crimsonRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#ffd1dc" />
+              <stop offset="45%" stop-color="#e63956" />
+              <stop offset="100%" stop-color="#7c0a21" />
+            </linearGradient>
+            <linearGradient id="dodgeRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#d8ffff" />
+              <stop offset="50%" stop-color="#3cd7ff" />
+              <stop offset="100%" stop-color="#0f5f8f" />
+            </linearGradient>
+            <linearGradient id="dodgeTargetGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#e0ffff" />
+              <stop offset="100%" stop-color="#5be2ff" />
+            </linearGradient>
+            <linearGradient id="jumpRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#e6ffdc" />
+              <stop offset="50%" stop-color="#6ef0a4" />
+              <stop offset="100%" stop-color="#19824f" />
+            </linearGradient>
+            <linearGradient id="jumpTargetGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fff8d6" />
+              <stop offset="100%" stop-color="#8ff5c8" />
+            </linearGradient>
+            <linearGradient id="strikeTargetGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#ffffff" />
+              <stop offset="100%" stop-color="#ffd978" />
+            </linearGradient>
+            <filter id="glow">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <circle cx="120" cy="120" r="106" fill="none" stroke="rgba(232,184,75,0.22)" stroke-width="1" stroke-dasharray="4 8" />
+          <circle id="qte-target-ring" cx="120" cy="120" r="46" fill="rgba(232,184,75,0.08)" stroke="url(#goldRingGrad)" stroke-width="4" filter="url(#glow)" />
+          <polygon id="qte-diamond" points="120,66 174,120 120,174 66,120" fill="none" stroke="rgba(255,244,196,0.45)" stroke-width="1.5" />
+          <circle id="qte-shrink-ring" cx="120" cy="120" r="100" fill="none" stroke="url(#crimsonRingGrad)" stroke-width="6" filter="url(#glow)" />
+          <text id="qte-glyph" x="120" y="128" text-anchor="middle" fill="#fff6d6" font-family="Cinzel, Georgia, serif" font-size="24" font-weight="900">✦</text>
+        </svg>
+        <div id="qte-prompt-badge" data-qte-type="parry">
+          <span class="qte-key">SPACE</span>
+          <span class="qte-label">PARRY</span>
+        </div>
+        <div id="qte-beat-dots"></div>
+      </div>
+    </div>
+
+    <!-- Clickable / Visual Defense Legend during Boss Turns -->
+    <div id="defend-pad" class="hidden" aria-label="Defensive Actions">
+      <button class="def-btn parry" data-defend="parry">
+        <span class="def-icon">✦</span>
+        <span class="def-copy"><strong>PARRY</strong><small>SPACE</small></span>
+      </button>
+      <button class="def-btn dodge" data-defend="dodge">
+        <span class="def-icon">⇄</span>
+        <span class="def-copy"><strong>DODGE</strong><small>SHIFT / A·D</small></span>
+      </button>
+      <button class="def-btn jump" data-defend="jump">
+        <span class="def-icon">⇑</span>
+        <span class="def-copy"><strong>JUMP</strong><small>W / ↑</small></span>
+      </button>
+    </div>
+
+    <!-- Action Name Banner -->
+    <div id="action-banner" class="hidden">
+      <div class="banner-rule"></div>
+      <div id="action-banner-sub"></div>
+      <div id="action-banner-title"></div>
+      <div class="banner-rule"></div>
+    </div>
+
+    <!-- Non-blocking Mid-fight Story Dialogue Strip -->
+    <div id="dialogue-strip" class="hidden" aria-live="polite">
+      <span id="dialogue-speaker">VAELOR</span>
+      <span id="dialogue-text">“…”</span>
+    </div>
+
+    <!-- Judgement Splash -->
+    <div id="judgement-splash" class="hidden" aria-live="assertive"></div>
+
+    <!-- Dramatic Boss Introduction Title Card -->
+    <div id="boss-intro-card" class="hidden" aria-live="polite">
+      <div id="boss-intro-roman">TRIAL I / III</div>
+      <div id="boss-intro-title">VAELOR</div>
+      <div id="boss-intro-epithet">The Sunken Prelate</div>
+      <div id="boss-intro-skip">SPACE / CLICK TO SKIP</div>
+    </div>
+
+    <!-- Utility Bar Top Right -->
+    <div id="utility-bar">
+      <button id="btn-mute" class="icon-btn" title="Toggle Audio (M)" aria-label="Toggle Audio">♪</button>
+      <button id="btn-settings" class="icon-btn" title="Accessibility & Effects" aria-label="Settings">⚙</button>
+    </div>
+
+    <!-- Settings Drawer Modal -->
+    <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-card ornate-frame">
+        <h2 id="settings-title">SANCTUM SETTINGS</h2>
+        <div class="setting-row">
+          <label for="opt-master">Master Volume</label>
+          <input id="opt-master" type="range" min="0" max="1" step="0.05" value="0.82" />
+        </div>
+        <div class="setting-row">
+          <label for="opt-music">Choir & Organ</label>
+          <input id="opt-music" type="range" min="0" max="1" step="0.05" value="0.58" />
+        </div>
+        <div class="setting-row">
+          <label for="opt-quality">Graphics Quality</label>
+          <select id="opt-quality" class="ornate-select">
+            <option value="low">Performance (Fast)</option>
+            <option value="balanced" selected>Balanced</option>
+            <option value="high">High (Bloom+)</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label for="opt-shake">Camera Shake</label>
+          <input id="opt-shake" type="range" min="0" max="1" step="0.05" value="1" />
+        </div>
+        <div class="setting-row toggle-row">
+          <label for="opt-reduce-flash">Reduce Screen Flashes</label>
+          <input id="opt-reduce-flash" type="checkbox" />
+        </div>
+        <div class="setting-row toggle-row">
+          <label for="opt-reduce-motion">Reduce Camera Motion</label>
+          <input id="opt-reduce-motion" type="checkbox" />
+        </div>
+        <div class="modal-actions">
+          <button id="btn-settings-close" class="ornate-btn primary">RETURN</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Skill Loadout Deck Modal -->
+    <div id="deck-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="deck-title">
+      <div class="modal-card ornate-frame deck-card">
+        <div class="eyebrow">CHOOSE 3 ACTIVE SKILLS · SLOT 4 IS ULTIMATE</div>
+        <h2 id="deck-title">ARMORY & LOADOUT</h2>
+        <div id="deck-slots-preview" class="deck-slots-row"></div>
+        <div id="deck-library-grid" class="deck-grid"></div>
+        <div class="modal-actions">
+          <button id="btn-deck-close" class="ornate-btn primary">CONFIRM DECK</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Active Combat HUD -->
+    <div id="hud" class="hidden">
+      <!-- Top Boss Bar -->
+      <div id="boss-hud">
+        <div class="boss-header">
+          <span id="boss-index-label">I / III</span>
+          <span id="boss-name">VAELOR, THE SUNKEN PRELATE</span>
+          <span id="boss-phase-badge">PHASE I</span>
+        </div>
+        <div class="bar-track boss-hp-track">
+          <div id="boss-hp-trail" class="bar-trail"></div>
+          <div id="boss-hp-fill" class="bar-fill crimson"></div>
+          <span id="boss-hp-text" class="bar-text">0 / 0</span>
+        </div>
+        <div class="boss-sub-bars">
+          <div class="bar-track poise-track">
+            <div id="boss-poise-fill" class="bar-fill gold"></div>
+            <span id="boss-poise-text" class="bar-text small">POISE 100</span>
+          </div>
+          <div id="boss-intent-pill" class="intent-pill">
+            <span class="intent-icon">⚔</span>
+            <span id="boss-intent-name">PREPARING...</span>
+          </div>
+        </div>
+        <div id="boss-alerts-row"></div>
+      </div>
+
+      <!-- Streak Counter (Right side) -->
+      <div id="streak-panel" class="hidden">
+        <div id="streak-count">0</div>
+        <div class="streak-label">PARRY STREAK</div>
+        <div id="streak-mult">×1.0</div>
+      </div>
+
+      <!-- Bottom Left Hero Status -->
+      <div id="hero-hud" class="ornate-panel">
+        <div class="hero-top-row">
+          <div class="hero-title">AURELIA</div>
+          <div id="hero-buffs"></div>
+        </div>
+        <div class="bar-track hero-hp-track">
+          <div id="hero-hp-trail" class="bar-trail"></div>
+          <div id="hero-hp-fill" class="bar-fill ivory"></div>
+          <span id="hero-hp-text" class="bar-text">0 / 0</span>
+        </div>
+        <div class="hero-resource-row">
+          <div class="resource-group">
+            <span class="res-label">AP</span>
+            <div id="hero-ap-pips" class="ap-pips"></div>
+          </div>
+          <div class="resource-group resonance-group">
+            <span class="res-label">RES</span>
+            <div class="bar-track resonance-track">
+              <div id="hero-res-fill" class="bar-fill resonance"></div>
+              <span id="hero-res-text" class="bar-text small">0%</span>
+            </div>
+          </div>
+        </div>
+        <!-- Lyra Spirit Companion Row -->
+        <div class="spirit-row">
+          <div class="spirit-bar-wrap">
+            <span class="res-label spirit-lbl">LYRA</span>
+            <div class="bar-track spirit-track">
+              <div id="hero-spirit-fill" class="bar-fill spirit"></div>
+              <span id="hero-spirit-text" class="bar-text small">0%</span>
+            </div>
+          </div>
+          <button id="btn-lyra-assist" class="spirit-btn" disabled title="Free Duo Burst at 100% Sync (E)">
+            <span>♪</span> DUO [E]
+          </button>
+        </div>
+        <div class="hero-meta-row">
+          <div id="shield-badge" class="hidden">
+            <span>◈</span> <span id="shield-value">0</span> WARD
+          </div>
+          <div id="hero-relics"></div>
+        </div>
+      </div>
+
+      <!-- Bottom Right Action Command Deck (populated dynamically from equippedDeck!) -->
+      <div id="command-deck"></div>
+    </div>
+
+    <!-- Title Screen Overlay -->
+    <div id="title-screen" class="screen-overlay">
+      <div class="title-content">
+        <div class="eyebrow">✦ ECHOES OF THE SANCTUM ✦</div>
+        <h1 class="game-title">AURELIA</h1>
+        <div class="game-subtitle">GILDED VESPERS</div>
+        <p class="title-lore">
+          Read the sigil. Parry, dodge, or leap on the chime.<br />
+          Shatter floating relics and awaken Lyra beside you.
+        </p>
+
+        <!-- Difficulty Tier Selector -->
+        <div class="diff-selector" role="radiogroup" aria-label="Difficulty">
+          <button class="diff-pill" data-diff="story">
+            <strong>PILGRIM</strong>
+            <small>Forgiving</small>
+          </button>
+          <button class="diff-pill active" data-diff="duelist">
+            <strong>DUELIST</strong>
+            <small>Classic</small>
+          </button>
+          <button class="diff-pill" data-diff="torment">
+            <strong>TORMENT</strong>
+            <small>Feints+ · 1.45×</small>
+          </button>
+        </div>
+
+        <div class="title-options-bar">
+          <label class="endless-toggle">
+            <input id="opt-endless" type="checkbox" />
+            <span>ENDLESS ECHOES</span>
+          </label>
+          <span id="title-best-record" class="record-badge">BEST: —</span>
+        </div>
+
+        <div class="title-controls-row">
+          <span class="chip"><strong>1–4</strong> Skills</span>
+          <span class="chip"><strong>SPACE</strong> Parry / Strike</span>
+          <span class="chip"><strong>SHIFT/A·D</strong> Dodge</span>
+          <span class="chip"><strong>W/↑</strong> Jump</span>
+          <span class="chip"><strong>E</strong> Lyra</span>
+        </div>
+
+        <div class="title-cta-row">
+          <button id="btn-start" class="ornate-btn primary hero-cta">
+            ENTER THE SANCTUM
+          </button>
+          <button id="btn-open-deck" class="ornate-btn">
+            LOADOUT DECK
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Boss Transition / Rank + Relic Draft Screen -->
+    <div id="interlude-screen" class="screen-overlay hidden">
+      <div class="modal-card ornate-frame xwide">
+        <div class="interlude-top">
+          <div>
+            <div class="eyebrow" id="interlude-eyebrow">SOVEREIGN VANQUISHED</div>
+            <h2 id="interlude-title">THE PRELATE FALLS</h2>
+          </div>
+          <div class="rank-crest" id="interlude-rank">
+            <span class="rank-letter">S</span>
+            <span class="rank-score">1,240</span>
+          </div>
+        </div>
+        <div id="interlude-stats" class="stat-grid four"></div>
+        <div id="unlock-banner" class="unlock-banner hidden"></div>
+        <div class="draft-heading">CHOOSE ONE RELIC TO CARRY FORWARD</div>
+        <div id="relic-draft" class="relic-grid"></div>
+        <p class="interlude-note" id="interlude-note">Your wounds mend in the gilded ash.</p>
+        <div class="modal-actions dual">
+          <button id="btn-interlude-deck" class="ornate-btn">EDIT DECK</button>
+          <button id="btn-next-boss" class="ornate-btn primary" disabled>PICK A RELIC</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Final Victory / Defeat Screen -->
+    <div id="end-screen" class="screen-overlay hidden">
+      <div class="modal-card ornate-frame xwide">
+        <div class="interlude-top">
+          <div>
+            <div class="eyebrow" id="end-eyebrow">TRIAL COMPLETE</div>
+            <h2 id="end-title">VESPERS FULFILLED</h2>
+          </div>
+          <div class="rank-crest" id="end-rank">
+            <span class="rank-letter">S+</span>
+            <span class="rank-score">0</span>
+          </div>
+        </div>
+        <div id="end-stats" class="stat-grid four"></div>
+        <div id="end-record-note" class="interlude-note"></div>
+        <div class="modal-actions dual">
+          <button id="btn-continue-echo" class="ornate-btn hidden">ASCEND TO ECHO II</button>
+          <button id="btn-retry" class="ornate-btn primary">PLAY AGAIN</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fallback error screen if CDN/WebGL fails -->
+    <div id="error-screen" class="screen-overlay hidden">
+      <div class="modal-card ornate-frame">
+        <h2>SANCTUM UNAVAILABLE</h2>
+        <p id="error-message">WebGL or Three.js module failed to load.</p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
